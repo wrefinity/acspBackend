@@ -336,10 +336,9 @@ router.post('/forgot-password', [
 
     const { email } = req.body;
     const user = await User.findOne({ email });
-    const genericMessage = 'If an account with that email exists, a 6-digit reset code has been sent.';
 
     if (!user) {
-      return res.status(200).json({ message: genericMessage });
+      return res.status(404).json({ message: 'No account found with that email address.' });
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -382,7 +381,7 @@ router.post('/forgot-password', [
       console.error('Email sending error:', emailError);
     }
 
-    return res.status(200).json({ message: genericMessage });
+    return res.status(200).json({ message: 'A 6-digit reset code has been sent to your email.' });
   } catch (error) {
     return res.status(500).json({ message: 'Server error' });
   }
