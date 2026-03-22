@@ -45,10 +45,10 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 // ================= ROUTES =================
-import authRoutes from "./routes/auth";
-import userRoutes from "./routes/users";
-import forumRoutes from "./routes/forums";
-import contentRoutes from "./routes/content";
+import authRoutes from "./modules/auth/auth.routes";
+import userRoutes from "./modules/users/users.routes";
+import forumRoutes from "./modules/forums/forums.routes";
+import contentRoutes from "./modules/content/content.routes";
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
