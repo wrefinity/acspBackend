@@ -31,9 +31,11 @@ export interface IUser extends Document {
   status: UserStatus;
   isVerified: boolean;
   verificationToken?: string;
+  verificationExpires?: Date;
   rejectionReason?: string;
   passwordResetToken?: string;
   passwordResetExpires?: Date;
+  refreshToken?: string;
   profile?: {
     photo?: string;
     idCard?: string;
@@ -41,6 +43,12 @@ export interface IUser extends Document {
     institution?: string;
     specialization?: string;
     bio?: string;
+  };
+  preferences?: {
+    emailAnnouncements?: boolean;
+    emailEvents?: boolean;
+    emailForum?: boolean;
+    profileVisible?: boolean;
   };
   createdAt: Date;
   updatedAt: Date;
@@ -83,11 +91,15 @@ const UserSchema: Schema = new Schema({
   verificationToken: {
     type: String
   },
+  verificationExpires: {
+    type: Date
+  },
   rejectionReason: {
     type: String
   },
   passwordResetToken: String,
   passwordResetExpires: Date,
+  refreshToken: { type: String, select: false, default: null },
   profile: {
     photo: String,
     idCard: String,
@@ -95,6 +107,12 @@ const UserSchema: Schema = new Schema({
     institution: String,
     specialization: String,
     bio: String
+  },
+  preferences: {
+    emailAnnouncements: { type: Boolean, default: true },
+    emailEvents:        { type: Boolean, default: true },
+    emailForum:         { type: Boolean, default: false },
+    profileVisible:     { type: Boolean, default: true },
   }
 }, {
   timestamps: true

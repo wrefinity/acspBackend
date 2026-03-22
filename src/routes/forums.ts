@@ -23,7 +23,7 @@ router.post('/', authenticateToken, requireAdmin, [
     try {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
-            return res.status(400).json({ errors: errors.array() });
+            return res.status(400).json({ message: errors.array()[0].msg });
         }
 
         const { name, description } = req.body;
@@ -140,7 +140,7 @@ router.post('/:forumId/threads', authenticateToken, requireVerifiedMember, [
     try {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
-            return res.status(400).json({ errors: errors.array() });
+            return res.status(400).json({ message: errors.array()[0].msg });
         }
 
         const { forumId } = req.params; // Extract forumId from URL params
@@ -175,7 +175,7 @@ router.post('/threads/:threadId/reply', authenticateToken, requireVerifiedMember
     try {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
-            return res.status(400).json({ errors: errors.array() });
+            return res.status(400).json({ message: errors.array()[0].msg });
         }
 
         const { threadId } = req.params;

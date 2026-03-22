@@ -2,41 +2,14 @@ import express, { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import User, { UserStatus } from '../models/User';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
+import { upload, uploadToCloudinary } from '../middleware/upload';
 import { body, validationResult } from 'express-validator';
-import multer from 'multer';
-import path from 'path';
 
 interface AuthRequest extends Request {
   user?: any;
 }
 
 const router = express.Router();
-
-// Set up multer for file uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, 'uploads/');
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
-  }
-});
-
-const upload = multer({ 
-  storage: storage,
-  limits: {
-    fileSize: 5 * 1024 * 1024
-  },
-  fileFilter: (req, file, cb) => {
-    // Accept images only
-    if (file.mimetype.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image files are allowed!'));
-    }
-  }
-});
 
 // Get current user profile
 router.get('/profile', authenticateToken, async (req: Request, res: Response) => {
@@ -85,13 +58,6 @@ router.put('/profile', authenticateToken, [
     if (name) user.name = name;
     if (email) user.email = email;
 
-    // Update status to 'verified' if profile is complete
-    console.log('Checking conditions for status update in non-file route...');
-    console.log('- Current status:', user.status);
-    console.log('- user.profile exists:', !!user.profile);
-    console.log('- user.profile.photo exists:', !!user.profile?.photo);
-    console.log('- user.profile.idCard exists:', !!user.profile?.idCard);
-
     if (user.status === UserStatus.PENDING_VERIFICATION &&
         user.profile &&
         user.profile.photo &&
@@ -103,126 +69,80 @@ router.put('/profile', authenticateToken, [
     }
 
     await user.save();
-    console.log('User saved to database with status:', user.status);
 
-    return res.json({ message: 'Profile updated successfully', user });
+    return res.json({
+      message: 'Profile updated successfully',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        isVerified: user.isVerified,
+        createdAt: user.createdAt,
+        profile: user.profile,
+        preferences: user.preferences,
+      }
+    });
   } catch (error) {
     console.error('Update profile error:', error);
     return res.status(500).json({ message: 'Server error' });
   }
 });
 
-// Update user profile with file uploads
+// Update user profile with file uploads (uses Cloudinary)
 router.put('/profile/upload', authenticateToken, upload.fields([
   { name: 'photo', maxCount: 1 },
   { name: 'idCard', maxCount: 1 }
 ]), async (req: Request, res: Response) => {
   try {
     const userId = (req as AuthRequest).user.id;
-
-    // Find user
     const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
+    if (!user) return res.status(404).json({ message: 'User not found' });
 
-    console.log('=== PROFILE UPDATE DEBUG INFO ===');
-    console.log('Request body keys:', Object.keys(req.body || {}));
-    console.log('Request body content:', req.body);
-    console.log('Request files:', req.files);
-    console.log('User ID from token:', userId);
-    console.log('Current user before update:', {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      status: user.status,
-      profile: user.profile
-    });
-
-    // Handle text fields from FormData
     const { phone, institution, specialization, bio, name, email } = req.body;
+    if (phone) user.profile = { ...user.profile, phone };
+    if (institution) user.profile = { ...user.profile, institution };
+    if (specialization) user.profile = { ...user.profile, specialization };
+    if (bio) user.profile = { ...user.profile, bio };
+    if (name) user.name = name;
+    if (email) user.email = email;
 
-    console.log('Extracted profile data:', { phone, institution, specialization, bio, name, email });
-    console.log('Current user profile before update:', user.profile);
-
-    if (phone) {
-      user.profile = { ...user.profile, phone };
-      console.log('Updated phone:', phone);
-    }
-    if (institution) {
-      user.profile = { ...user.profile, institution };
-      console.log('Updated institution:', institution);
-    }
-    if (specialization) {
-      user.profile = { ...user.profile, specialization };
-      console.log('Updated specialization:', specialization);
-    }
-    if (bio) {
-      user.profile = { ...user.profile, bio };
-      console.log('Updated bio:', bio);
-    }
-    if (name) {
-      user.name = name;
-      console.log('Updated name:', name);
-    }
-    if (email) {
-      user.email = email;
-      console.log('Updated email:', email);
-    }
-
-    // Handle file uploads
+    // Upload files to Cloudinary
     if (req.files) {
       const files = req.files as { [fieldname: string]: Express.Multer.File[] };
-      console.log('Processing uploaded files:', Object.keys(files));
       if (files['photo']) {
-        user.profile = { ...user.profile, photo: `/uploads/${files['photo'][0].filename}` };
-        console.log('Updated photo path:', `/uploads/${files['photo'][0].filename}`);
+        const url = await uploadToCloudinary(files['photo'][0].buffer, 'acsp/profiles');
+        user.profile = { ...user.profile, photo: url };
       }
       if (files['idCard']) {
-        user.profile = { ...user.profile, idCard: `/uploads/${files['idCard'][0].filename}` };
-        console.log('Updated ID card path:', `/uploads/${files['idCard'][0].filename}`);
+        const url = await uploadToCloudinary(files['idCard'][0].buffer, 'acsp/id-cards');
+        user.profile = { ...user.profile, idCard: url };
       }
-    } else {
-      console.log('No files received in the request');
     }
 
-    console.log('Profile after updates:', user.profile);
-    console.log('Current status:', user.status);
-    console.log('Checking conditions for status update...');
-    console.log('- user.status === UserStatus.PENDING_VERIFICATION:', user.status === UserStatus.PENDING_VERIFICATION);
-    console.log('- user.profile exists:', !!user.profile);
-    console.log('- user.profile.photo exists:', !!user.profile?.photo);
-    console.log('- user.profile.idCard exists:', !!user.profile?.idCard);
-
-    console.log('Final profile state before status check:', user.profile);
-    console.log('Current status before status check:', user.status);
-
-    // Update status to 'verified' if profile is complete
-    const shouldUpdateStatus = user.status === UserStatus.PENDING_VERIFICATION &&
-                              user.profile &&
-                              user.profile.photo &&
-                              user.profile.idCard;
-
-    console.log('Status update conditions:');
-    console.log('- user.status === UserStatus.PENDING_VERIFICATION:', user.status === UserStatus.PENDING_VERIFICATION);
-    console.log('- user.profile exists:', !!user.profile);
-    console.log('- user.profile.photo exists:', !!user.profile?.photo);
-    console.log('- user.profile.idCard exists:', !!user.profile?.idCard);
-    console.log('- Should update status?', shouldUpdateStatus);
-
-    if (shouldUpdateStatus) {
-      user.status = UserStatus.VERIFIED;
-      console.log('Status updated to VERIFIED');
-    } else {
-      console.log('Status NOT updated - conditions not met');
+    if (user.status === UserStatus.PENDING_VERIFICATION && user.profile?.photo && user.profile?.idCard) {
+      user.status = UserStatus.PENDING_VERIFICATION; // stays pending until admin approves
     }
 
     await user.save();
-    console.log('User saved to database with status:', user.status);
 
-    return res.json({ message: 'Profile updated successfully', user });
+    return res.json({
+      message: 'Profile updated successfully',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        isVerified: user.isVerified,
+        createdAt: user.createdAt,
+        profile: user.profile,
+        preferences: user.preferences,
+      }
+    });
   } catch (error) {
-    console.error('Update profile error:', error);
+    console.error('Update profile upload error:', error);
     return res.status(500).json({ message: 'Server error' });
   }
 });
@@ -425,6 +345,34 @@ router.post('/change-password', authenticateToken, [
     return res.json({ message: 'Password changed successfully' });
   } catch (error) {
     console.error('Change password error:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update notification preferences
+router.put('/preferences', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as AuthRequest).user.id;
+    const { emailAnnouncements, emailEvents, emailForum, profileVisible } = req.body;
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    user.preferences = {
+      emailAnnouncements: emailAnnouncements ?? user.preferences?.emailAnnouncements ?? true,
+      emailEvents:        emailEvents        ?? user.preferences?.emailEvents        ?? true,
+      emailForum:         emailForum         ?? user.preferences?.emailForum         ?? false,
+      profileVisible:     profileVisible     ?? user.preferences?.profileVisible     ?? true,
+    };
+
+    await user.save();
+
+    return res.json({
+      message: 'Preferences saved',
+      preferences: user.preferences,
+    });
+  } catch (error) {
+    console.error('Update preferences error:', error);
     return res.status(500).json({ message: 'Server error' });
   }
 });
