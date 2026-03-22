@@ -6,10 +6,11 @@ import mongoose, { Document, Schema } from 'mongoose';
 // ============================================
 
 export enum UserRole {
+  SUPER_ADMIN = 'super_admin',
   ADMIN = 'admin',
   MEMBER = 'member',
-  MODERATOR = 'moderator', // Optional: add if needed
-  GUEST = 'guest' // Optional: add if needed
+  MODERATOR = 'moderator',
+  GUEST = 'guest'
 }
 
 export enum UserStatus {
@@ -76,7 +77,7 @@ const UserSchema: Schema = new Schema({
   },
   role: {
     type: String,
-    enum: ['admin', 'member'],
+    enum: ['super_admin', 'admin', 'member'],
     default: 'member'
   },
   status: {

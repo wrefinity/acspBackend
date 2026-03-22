@@ -41,14 +41,28 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
   return;
 };
 
-// Middleware to check if user is admin
+// Middleware to check if user is admin or super_admin
 export const requireAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
   if (!req.user) {
     return res.status(401).json({ message: 'Access denied. No user authenticated.' });
   }
 
-  if (req.user.role !== 'admin') {
+  if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
     return res.status(403).json({ message: 'Access denied. Admin privileges required.' });
+  }
+
+  next();
+  return;
+};
+
+// Middleware to check if user is super_admin
+export const requireSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.user) {
+    return res.status(401).json({ message: 'Access denied. No user authenticated.' });
+  }
+
+  if (req.user.role !== 'super_admin') {
+    return res.status(403).json({ message: 'Access denied. Super admin privileges required.' });
   }
 
   next();
